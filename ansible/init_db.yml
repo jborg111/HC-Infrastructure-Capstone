@@ -1,0 +1,72 @@
+---
+- name: "Sprint 3: Application Data - Database Schema & RBAC Initialization"
+  hosts: dbservers
+  become: yes
+
+  vars:
+    db_name: healthconnect_db
+    db_user: hc_admin
+
+  vars_prompt:
+    - name: db_password
+      prompt: "Enter the HealthConnect database password"
+      private: true
+
+  tasks:
+    - name: "Install Database Drivers"
+      apt:
+        name:
+          - acl
+          - python3-psycopg2
+        state: present
+
+    - name: "Ensure Target Database Exists"
+      become_user: postgres
+      postgresql_db:
+        name: "{{ db_name }}"
+        state: present
+
+    - name: "Create Restricted Application Service Account"
+      become_user: postgres
+      postgresql_user:
+        db: "{{ db_name }}"
+        name: "{{ db_user }}"
+        password: "{{ db_password }}"
+        role_attr_flags: NOSUPERUSER,NOCREATEDB,NOCREATEROLE
+        state: present
+      no_log: true
+
+    - name: "Initialize Schema and Enforce Object Permissions"
+      become_user: postgres
+      postgresql_query:
+        db: "{{ db_name }}"
+        query: |
+          CREATE TABLE IF NOT EXISTS patients (
+            id SERIAL PRIMARY KEY,
+            name VARCHAR(100),
+            status VARCHAR(50),
+            last_visit TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+          );
+
+          GRANT USAGE ON SCHEMA public TO {{ db_user }};
+
+          REVOKE ALL PRIVILEGES ON TABLE patients FROM {{ db_user }};
+          GRANT SELECT, INSERT ON TABLE patients TO {{ db_user }};
+
+          GRANT USAGE ON SEQUENCE patients_id_seq TO {{ db_user }};
+
+          INSERT INTO patients (name, status)
+          SELECT 'John Doe', 'Stable'
+          WHERE NOT EXISTS (
+            SELECT 1 FROM patients WHERE name = 'John Doe'
+          );
+
+          INSERT INTO patients (name, status)
+          SELECT 'Jane Smith', 'Recovering'
+          WHERE NOT EXISTS (
+            SELECT 1 FROM patients WHERE name = 'Jane Smith'
+          );
+
+    - name: "Final Verification Message"
+      debug:
+        msg: "SUCCESS: HealthConnect database initialized with restricted SELECT and INSERT permissions."

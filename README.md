@@ -9,9 +9,13 @@ The solution uses Google Cloud Platform (GCP), Terraform, and Ansible to provisi
 The project emphasizes infrastructure as code, identity-based access control, network security, configuration management, and cloud audit logging.
 
 
-## Project Status 																				           Implementation, deployment, validation, and final cloud resource cleanup completed. All 10 Terraform-managed GCP resources were successfully destroyed after testing to prevent ongoing cloud costs.
+## Project Status
 
-The project includes Terraform infrastructure-as-code, Ansible configuration management, IAM and OS Login controls, IAP-based SSH access, and Cloud Audit Logging validation.
+- Sprint 1: Secure network foundation completed.
+- Sprint 2: Identity management, audit logging, and Ansible orchestration completed.
+- Sprint 3: Multi-tier data isolation, PostgreSQL deployment, and RBAC implementation completed.
+- Sprint 4: High availability, monitoring, and automated remediation pending.
+
 ## Architecture
 
 The infrastructure includes:
@@ -20,20 +24,56 @@ The infrastructure includes:
 - **Network segmentation:** Three subnets separating public, application, and data tiers.
 - **Cloud Router and Cloud NAT:** Controlled outbound connectivity for private resources.
 - **Firewall rules:** Restricted administrative access through Google's IAP TCP forwarding range.
-- **Private virtual machine:** Debian 12 test VM without an external IP address.
+- **Private application VM:** Debian 12 application server without an external IP address.
+- **Isolated database VM:** Dedicated PostgreSQL server within the data subnet.
+- **Inter-tier firewall:** Restricted PostgreSQL access from application-tagged instances.
 - **Identity-Aware Proxy (IAP):** Secure administrative SSH access.
 - **OS Login:** Centralized identity-based Linux authentication.
 
 ## Configuration Management
 
-Ansible automates server configuration through two playbooks:
+Ansible automates server configuration through four playbooks:
 
 - `ansible/site.yml` — Installs baseline utilities and creates and verifies a configuration proof file.
 - `ansible/web_setup.yml` — Installs and configures Nginx and deploys a demonstration HealthConnect homepage.
 
-Both playbooks were tested for idempotence. Subsequent executions completed with zero configuration changes.
+- `ansible/deploy_app.yml` — Installs PostgreSQL, configures host-based authentication, and verifies internal connectivity.
+- `ansible/init_db.yml` — Initializes the database, application role, schema, and restricted permissions.
+
+The Sprint 2 baseline and web deployment playbooks were tested for idempotence. Subsequent executions completed with zero configuration changes.
 
 The Ansible inventory is maintained locally and excluded from Git.
+
+## Sprint 3 - Data Isolation and RBAC
+
+Sprint 3 extends the existing infrastructure with a dedicated
+PostgreSQL database tier.
+
+### Database Architecture
+
+| Component | Private IP | Purpose |
+|---|---|---|
+| hc-test-vm | 10.0.2.2 | Application server |
+| hc-db-vm | 10.0.3.2 | PostgreSQL database |
+
+Neither instance has an external IP address.
+
+### Defense in Depth
+
+1. Network layer: Tag-based firewall restrictions on TCP port 5432.
+2. Host layer: PostgreSQL host-based authentication using SCRAM-SHA-256.
+3. Database layer: Restricted SELECT and INSERT permissions.
+4. Credential management: Interactive password entry instead of hardcoded credentials.
+
+### Validation
+
+- Successful PostgreSQL installation and configuration.
+- Successful application-to-database connectivity.
+- Successful database initialization.
+- Successful retrieval of synthetic patient records.
+- Read-only effective privilege verification.
+
+See the Sprint 3 implementation and validation documents for details.
 
 ## Audit Logging
 
@@ -53,6 +93,7 @@ These tests demonstrate how cloud administrative activity can be examined throug
 - Ansible
 - Debian 12
 - Nginx
+- PostgreSQL 15
 - Google Cloud SDK
 - Identity-Aware Proxy (IAP)
 - OS Login
@@ -65,13 +106,17 @@ These tests demonstrate how cloud administrative activity can be examined throug
 ```text
 HC-Infrastructure-Capstone/
 ├── ansible/
+│   ├── deploy_app.yml
+│   ├── init_db.yml
 │   ├── site.yml
 │   └── web_setup.yml
 ├── documentation/
 │   ├── implementation/
-│   │   └── sprint-2-identity-audit-orchestration.md
+│   │   ├── sprint-2-identity-audit-orchestration.md
+│   │   └── sprint-3-data-isolation-rbac.md
 │   ├── testing/
-│   │   └── sprint-2-validation-results.md
+│   │   ├── sprint-2-validation-results.md
+│   │   └── sprint-3-validation-results.md
 │   └── screenshots/
 ├── terraform/
 │   ├── network.tf

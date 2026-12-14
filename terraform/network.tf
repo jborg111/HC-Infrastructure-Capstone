@@ -80,7 +80,7 @@ resource "google_compute_firewall" "allow_ssh_iap" {
 
   # Official Google IAP source range
   source_ranges = ["35.235.240.0/20"]
-  target_tags   = ["hc-ansible-managed"]
+  target_tags   = ["hc-ansible-managed", "hc-db-managed"]
 }
 
 # Allow Google Cloud Health Checks
@@ -123,5 +123,49 @@ resource "google_compute_instance" "test_vm" {
   }
 
   # Hard dependency to ensure security policies are active before VM creation
+  depends_on = [google_compute_project_metadata_item.enable_oslogin]
+}
+################################################################################
+# Sprint 3 — Multi-Tier Data Isolation and RBAC Hardening
+################################################################################
+
+# Allow PostgreSQL connections from the application tier only
+resource "google_compute_firewall" "allow_db_from_app" {
+  name    = "allow-db-from-app"
+  network = google_compute_network.main_vpc.name
+
+  allow {
+    protocol = "tcp"
+    ports    = ["5432"]
+  }
+
+  source_tags = ["hc-ansible-managed"]
+  target_tags = ["hc-db-managed"]
+}
+
+# Dedicated PostgreSQL database server
+resource "google_compute_instance" "db_vm" {
+  name         = "hc-db-vm"
+  machine_type = "e2-micro"
+  zone         = "${var.region}-a"
+
+  tags = ["hc-db-managed"]
+
+  boot_disk {
+    initialize_params {
+      image = "debian-cloud/debian-12"
+    }
+  }
+
+  # Private database interface with no external IP
+  network_interface {
+    subnetwork = google_compute_subnetwork.data_isolated_subnet.id
+    network_ip = "10.0.3.2"
+  }
+
+  service_account {
+    scopes = ["cloud-platform"]
+  }
+
   depends_on = [google_compute_project_metadata_item.enable_oslogin]
 }
