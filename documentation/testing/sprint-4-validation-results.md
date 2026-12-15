@@ -83,3 +83,31 @@ notification, and configuration recovery.
 
 The results demonstrate the value of infrastructure automation,
 centralized monitoring, and repeatable remediation procedures.
+
+## Infrastructure Decommissioning
+
+Date: December 14, 2026
+
+Following successful operational validation, the temporary
+cloud infrastructure was decommissioned to minimize ongoing costs.
+
+| Verification | Result |
+|---|---|
+| Manually configured load balancer removal | PASS |
+| Reserved external IP release | PASS |
+| Log-based metric removal | PASS |
+| Terraform destruction | PASS - 14 resources destroyed |
+| Terraform state verification | PASS - Empty state |
+| Remaining virtual machines | 0 |
+| Remaining persistent disks | 0 |
+| Remaining instance groups | 0 |
+| Remaining Cloud Routers | 0 |
+| Remaining custom VPC networks | 0 |
+
+Independent Google Cloud resource inventories confirmed that
+the deployed infrastructure was removed successfully.
+
+The default VPC and GCP project were retained.
+
+The implementation remains available through GitHub for
+future review and redeployment.
