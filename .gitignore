@@ -35,3 +35,10 @@ Desktop.ini
 
 # Local Ansible inventory
 ansible/inventory.ini
+
+# Sprint 4 local configuration and credentials
+ansible/sprint4/inventory.ini
+ansible/sprint4/db_secrets.yml
+*.tfplan
+*.retry
+__pycache__/

@@ -14,7 +14,7 @@ The project emphasizes infrastructure as code, identity-based access control, ne
 - Sprint 1: Secure network foundation completed.
 - Sprint 2: Identity management, audit logging, and Ansible orchestration completed.
 - Sprint 3: Multi-tier data isolation, PostgreSQL deployment, and RBAC implementation completed.
-- Sprint 4: High availability, monitoring, and automated remediation pending.
+- Sprint 4: Redundant web infrastructure, load balancing, monitoring, alerting, and Ansible remediation completed.
 
 ## Architecture
 
@@ -24,15 +24,17 @@ The infrastructure includes:
 - **Network segmentation:** Three subnets separating public, application, and data tiers.
 - **Cloud Router and Cloud NAT:** Controlled outbound connectivity for private resources.
 - **Firewall rules:** Restricted administrative access through Google's IAP TCP forwarding range.
-- **Private application VM:** Debian 12 application server without an external IP address.
+- **Private application tier:** Two Debian 12 web servers without external IP addresses.
 - **Isolated database VM:** Dedicated PostgreSQL server within the data subnet.
 - **Inter-tier firewall:** Restricted PostgreSQL access from application-tagged instances.
 - **Identity-Aware Proxy (IAP):** Secure administrative SSH access.
 - **OS Login:** Centralized identity-based Linux authentication.
+- **Global HTTP load balancing:** Common entry point for the redundant web tier.
+- **Cloud Monitoring:** Log-based error detection and email notification.
 
 ## Configuration Management
 
-Ansible automates server configuration through four playbooks:
+The original Sprint 2 and Sprint 3 Ansible playbooks include:
 
 - `ansible/site.yml` — Installs baseline utilities and creates and verifies a configuration proof file.
 - `ansible/web_setup.yml` — Installs and configures Nginx and deploys a demonstration HealthConnect homepage.
@@ -75,6 +77,50 @@ Neither instance has an external IP address.
 
 See the Sprint 3 implementation and validation documents for details.
 
+## Sprint 4 - High Availability and Observability
+
+Sprint 4 extends the application tier with a second web server,
+global HTTP load balancing, centralized application monitoring,
+and repeatable configuration recovery.
+
+### Architecture
+
+| Component | Private IP | Purpose |
+|---|---|---|
+| hc-test-vm | 10.0.2.2 | Web application server |
+| hc-web-2 | 10.0.2.3 | Additional web application server |
+| hc-db-vm | 10.0.3.2 | PostgreSQL database |
+
+### Operational Lifecycle
+
+1. **Scale:** Deploy redundant application servers.
+2. **Distribute:** Configure global HTTP load balancing.
+3. **Observe:** Collect application errors through Google Cloud Ops Agent.
+4. **Notify:** Generate email alerts using a log-based counter metric.
+5. **Recover:** Restore database authentication through Ansible.
+
+### Validation
+
+- Successful application deployment on both web servers.
+- Successful external load balancer access.
+- Successful controlled database failure simulation.
+- Successful centralized DB_ERROR log collection.
+- Successful Cloud Monitoring incident and email delivery.
+- Successful Ansible remediation and portal recovery.
+
+Sprint 4 playbooks are maintained separately in `ansible/sprint4/`.
+The public repository externalizes database credentials using
+Ansible Vault and protected application configuration.
+
+The architecture provides same-zone web redundancy rather than
+full multi-zone availability. The database remains a single
+instance, and remediation is manually initiated.
+
+### Documentation
+
+- [Sprint 4 Implementation](documentation/implementation/sprint-4-ha-self-healing.md)
+- [Sprint 4 Validation Results](documentation/testing/sprint-4-validation-results.md)
+
 ## Audit Logging
 
 Cloud Audit Logs were examined to validate administrative and identity-related activity.
@@ -98,6 +144,11 @@ These tests demonstrate how cloud administrative activity can be examined throug
 - Identity-Aware Proxy (IAP)
 - OS Login
 - Cloud Audit Logs
+- Google Cloud Ops Agent
+- Cloud Logging and Cloud Monitoring
+- Global HTTP Application Load Balancing
+- Python CGI and psycopg2
+- Ansible Vault
 - Git and GitHub
 - WSL Ubuntu / Git Bash
 
@@ -109,14 +160,22 @@ HC-Infrastructure-Capstone/
 │   ├── deploy_app.yml
 │   ├── init_db.yml
 │   ├── site.yml
-│   └── web_setup.yml
+│   ├── web_setup.yml
+│   └── sprint4/
+│       ├── deploy_app.yml
+│       ├── fetch_data.py
+│       ├── init_db.yml
+│       ├── inventory.example.ini
+│       └── web_setup.yml
 ├── documentation/
 │   ├── implementation/
 │   │   ├── sprint-2-identity-audit-orchestration.md
-│   │   └── sprint-3-data-isolation-rbac.md
+│   │   ├── sprint-3-data-isolation-rbac.md
+│   │   └── sprint-4-ha-self-healing.md
 │   ├── testing/
 │   │   ├── sprint-2-validation-results.md
-│   │   └── sprint-3-validation-results.md
+│   │   ├── sprint-3-validation-results.md
+│   │   └── sprint-4-validation-results.md
 │   └── screenshots/
 ├── terraform/
 │   ├── network.tf

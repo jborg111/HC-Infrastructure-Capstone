@@ -1,0 +1,76 @@
+---
+- name: Sprint 4 - Deploy HA Web Tier with Ops Agent Monitoring
+  hosts: webservers
+  become: yes
+  vars_files:
+    - db_secrets.yml
+  tasks:
+    - name: Install Nginx, Python drivers, and CGI support
+      apt:
+        name: [nginx, fcgiwrap, python3-psycopg2, curl, rsyslog]
+        state: present
+        update_cache: yes
+
+    - name: Check if Ops Agent is already installed
+      command: dpkg-query -l google-cloud-ops-agent
+      register: ops_agent_check
+      failed_when: false
+      changed_when: false
+
+    - name: Download and Install Google Cloud Ops Agent
+      shell: |
+        curl -sSO https://dl.google.com/cloudagents/add-google-cloud-ops-agent-repo.sh
+        bash add-google-cloud-ops-agent-repo.sh --also-install
+      when: ops_agent_check.rc != 0
+
+    - name: Ensure Ops Agent is started and enabled
+      service:
+        name: google-cloud-ops-agent
+        state: started
+        enabled: yes
+
+    - name: Create protected application configuration directory
+      file:
+        path: /etc/healthconnect
+        state: directory
+        owner: root
+        group: www-data
+        mode: '0750'
+
+    - name: Deploy protected database credentials
+      copy:
+        content: "{{ {'password': db_password} | to_json }}"
+        dest: /etc/healthconnect/db.json
+        owner: root
+        group: www-data
+        mode: '0640'
+      no_log: true
+
+    - name: Deploy fetch_data.py with syslog logging
+      copy:
+        dest: /var/www/html/fetch_data.py
+        mode: '0755'
+        owner: www-data
+        group: www-data
+        src: fetch_data.py
+
+    - name: Configure Nginx for CGI
+      blockinfile:
+        path: /etc/nginx/sites-available/default
+        insertbefore: "^}"
+        marker: "# {mark} ANSIBLE MANAGED BLOCK FOR CGI"
+        block: |
+              location = / {
+                  rewrite ^ /fetch_data.py last;
+              }
+
+              location = /fetch_data.py {
+                  include fastcgi_params;
+                  fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+                  fastcgi_pass unix:/run/fcgiwrap.socket;
+              }
+      notify: Restart Nginx
+
+  handlers:
+    - name: Restart Nginx
+      service: name=nginx state=restarted

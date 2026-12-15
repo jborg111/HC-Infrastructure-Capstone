@@ -1,0 +1,69 @@
+---
+- name: Initialize HealthConnect Database
+  hosts: dbservers
+  become: yes
+  vars_files:
+    - db_secrets.yml
+  vars:
+    db_name: healthconnect_db
+    db_user: hc_admin
+    #
+    # To encrypt this, use the following command in WSL:
+    #
+
+
+  tasks:
+    # Requirement: Install the Database Engine and dependencies
+    - name: Update apt cache and install PostgreSQL Server
+      apt:
+        name:
+          - postgresql-15
+          - acl
+          - python3-psycopg2
+        state: present
+        update_cache: yes
+
+    # Requirement: Ensure the service is active to allow local connections
+    - name: Ensure PostgreSQL service is started and enabled
+      service:
+        name: postgresql
+        state: started
+        enabled: yes
+
+    # Note: Using become_user: postgres as the system admin
+    - name: Create HealthConnect Database
+      become_user: postgres
+      postgresql_db:
+        name: "{{ db_name }}"
+
+    - name: Create HealthConnect Application User
+      become_user: postgres
+      no_log: true
+      postgresql_user:
+        login_db: "{{ db_name }}"
+        name: "{{ db_user }}"
+        password: "{{ db_password }}"
+        role_attr_flags: NOSUPERUSER,NOCREATEDB,NOCREATEROLE
+
+    # RFP 4.2 Compliance: Define table and restrict permissions to the hc_admin user
+    - name: Create Patients Table and Grant Managed Privileges
+      become_user: postgres
+      postgresql_query:
+        login_db: "{{ db_name }}"
+        query: |
+          -- Create HIPAA-compliant data structure
+          CREATE TABLE IF NOT EXISTS patients (
+            id SERIAL PRIMARY KEY,
+            name VARCHAR(100),
+            status VARCHAR(50),
+            last_visit TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+          );
+
+          -- Lock down the public schema
+          GRANT USAGE ON SCHEMA public TO {{ db_user }};
+          GRANT SELECT, INSERT, UPDATE ON TABLE patients TO {{ db_user }};
+
+          -- Insert dummy data for Load Balancer verification
+          INSERT INTO patients (name, status)
+          VALUES ('John Doe', 'Stable'), ('Jane Smith', 'Recovering')
+          ON CONFLICT DO NOTHING;
